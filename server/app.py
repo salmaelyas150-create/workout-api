@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from models import db, Workout, Exercise, WorkoutExercise
 from schemas import WorkoutSchema, ExerciseSchema, WorkoutExerciseSchema
 
+
 app = Flask(__name__)
 
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///workout.db"
@@ -14,6 +15,7 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 db.init_app(app)
 migrate = Migrate(app, db)
+
 
 workout_schema = WorkoutSchema()
 workouts_schema = WorkoutSchema(many=True)
@@ -39,8 +41,13 @@ def get_workouts():
 # Add a workout
 @app.route("/workouts", methods=["POST"])
 def add_workout():
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({"error": "Please provide valid JSON"}), 400
+
     try:
-        data = workout_schema.load(request.get_json())
+        data = workout_schema.load(data)
         workout = Workout(**data)
 
         db.session.add(workout)
@@ -50,6 +57,14 @@ def add_workout():
 
     except ValidationError as error:
         return jsonify({"errors": error.messages}), 400
+
+    except ValueError as error:
+        db.session.rollback()
+        return jsonify({"error": str(error)}), 400
+
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "Could not create workout"}), 400
 
 
 # Get one workout
@@ -87,8 +102,13 @@ def get_exercises():
 # Add an exercise
 @app.route("/exercises", methods=["POST"])
 def add_exercise():
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({"error": "Please provide valid JSON"}), 400
+
     try:
-        data = exercise_schema.load(request.get_json())
+        data = exercise_schema.load(data)
         exercise = Exercise(**data)
 
         db.session.add(exercise)
@@ -98,6 +118,14 @@ def add_exercise():
 
     except ValidationError as error:
         return jsonify({"errors": error.messages}), 400
+
+    except ValueError as error:
+        db.session.rollback()
+        return jsonify({"error": str(error)}), 400
+
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "Exercise name already exists"}), 400
 
 
 # Get one exercise
@@ -137,13 +165,16 @@ def add_exercise_to_workout(workout_id, exercise_id):
     if workout is None or exercise is None:
         return jsonify({"error": "Workout or exercise not found"}), 404
 
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({"error": "Please provide valid JSON"}), 400
+
+    data["workout_id"] = workout_id
+    data["exercise_id"] = exercise_id
+
     try:
-        data = request.get_json() or {}
-        data["workout_id"] = workout_id
-        data["exercise_id"] = exercise_id
-
         data = workout_exercise_schema.load(data)
-
         workout_exercise = WorkoutExercise(**data)
 
         db.session.add(workout_exercise)
@@ -154,12 +185,17 @@ def add_exercise_to_workout(workout_id, exercise_id):
     except ValidationError as error:
         return jsonify({"errors": error.messages}), 400
 
+    except ValueError as error:
+        db.session.rollback()
+        return jsonify({"error": str(error)}), 400
+
     except IntegrityError:
         db.session.rollback()
-        return jsonify({"error": "Exercise already added to this workout"}), 400
+        return jsonify({
+            "error": "Exercise already added to this workout"
+        }), 400
 
 
 if __name__ == "__main__":
     app.run(port=5555, debug=True)
-
 

@@ -58,7 +58,7 @@ class WorkoutExerciseSchema(Schema):
 class WorkoutSchema(Schema):
     id = fields.Int(dump_only=True)
 
-    date = fields.Date(required=True)
+    date = fields.Date(load_default=None, allow_none=True)
 
     duration_minutes = fields.Int(
         required=True,
@@ -81,3 +81,4 @@ class WorkoutSchema(Schema):
         many=True,
         dump_only=True
     )
+
